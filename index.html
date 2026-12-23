@@ -73,6 +73,7 @@ ul{margin:0;padding-left:18px;max-height:130px;overflow:auto;overflow-wrap:anywh
 </div>
 <div id="msg" role="status">Camina hasta algo y pulsa E (o Enter para la segunda persona), o tócalo.</div>
 <div id="stats"></div>
+<small id="net">Movimiento (v2): sin iniciar</small>
 <section><strong>Lo que pasó en la casita</strong><ul id="log"></ul></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
@@ -844,13 +845,18 @@ function remote(a,i){
 }
 async function movement(){
   await sb.realtime.setAuth();
-  let px=0,py=0,sent='',at=0,warned=false;
+  let px=0,py=0,sent='',at=0,warned=false,state='conectando',detail='',out=0,got=0;
+  setInterval(()=>{
+    const seen=peer&&Date.now()-peer.at<5000;
+    $('net').textContent='Movimiento (v2): '+state+detail+' · soy Persona '+(S.who+1)+' en '+(S.zone||'casa')+' · enviados '+out+', recibidos '+got+(seen?' · pareja: Persona '+(peer.who+1)+' en '+peer.zone:' · sin señal de tu pareja');
+  },1000);
   const ch=sb.channel('casita:pos',{config:{private:true}})
     .on('broadcast',{event:'pos'},({payload})=>{
       if(payload.who===S.who&&!warned){warned=true;say('Los dos eligieron el mismo personaje. Uno debe cambiar.')}
-      peer={...payload,at:Date.now()};
+      got++;peer={...payload,at:Date.now()};
     })
-    .subscribe(status=>{
+    .subscribe((status,err)=>{
+      state=status;detail=err?' ('+err.message+')':'';
       live=status==='SUBSCRIBED';
       if(status==='CHANNEL_ERROR')say('Para ver moverse a tu pareja, ejecuta movimiento.sql en Supabase.');
     });
@@ -862,7 +868,7 @@ async function movement(){
     const text=JSON.stringify(msg);
     if(text===sent&&Date.now()-at<2000)return;
     sent=text;at=Date.now();
-    ch.send({type:'broadcast',event:'pos',payload:msg});
+    out++;ch.send({type:'broadcast',event:'pos',payload:msg});
   },100);
 }
 /* ---------- Partida compartida con Supabase ---------- */
